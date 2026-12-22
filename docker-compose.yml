@@ -1,0 +1,205 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: drone-acharya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-drone_acharya}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/sql/02_cadastral.sql:/docker-entrypoint-initdb.d/02-cadastral.sql:ro
+      - ./backend/sql/03_topology_and_audit.sql:/docker-entrypoint-initdb.d/03-topology.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-drone_acharya}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: drone-acharya-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: pgsty/minio:latest
+    container_name: drone-acharya-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: drone-acharya-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_BUCKET_RAW: ${S3_BUCKET_RAW:-drone-raw}
+      S3_BUCKET_COG: ${S3_BUCKET_COG:-drone-cog}
+      S3_BUCKET_PUBLISHED: ${S3_BUCKET_PUBLISHED:-drone-published}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $${S3_ACCESS_KEY} $${S3_SECRET_KEY} &&
+      mc mb --ignore-existing local/$${S3_BUCKET_RAW} &&
+      mc mb --ignore-existing local/$${S3_BUCKET_COG} &&
+      mc mb --ignore-existing local/$${S3_BUCKET_PUBLISHED} &&
+      mc anonymous set download local/$${S3_BUCKET_COG} &&
+      mc anonymous set download local/$${S3_BUCKET_PUBLISHED} &&
+      exit 0;
+      "
+
+  titiler:
+    image: ghcr.io/developmentseed/titiler:0.18.5
+    container_name: drone-acharya-titiler
+    restart: unless-stopped
+    depends_on:
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      PORT: 8000
+      WORKERS_PER_CORE: 1
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-minioadmin}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+      AWS_S3_ENDPOINT: minio:9000
+      AWS_HTTPS: "NO"
+      AWS_VIRTUAL_HOSTING: "FALSE"
+      CPL_VSIL_CURL_ALLOWED_EXTENSIONS: .tif,.tiff
+      GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR
+      VSI_CACHE: "TRUE"
+    ports:
+      - "${TITILER_PORT:-8080}:8000"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: drone-acharya-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-drone_acharya}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      GDAL_CACHEMAX: "256"
+      WORKER_TMP_DIR: /tmp/drone_work
+    command: celery -A app.workers.celery_app:celery_app worker -Q cpu_geo --loglevel=info --concurrency=1
+    volumes:
+      - ./backend/app:/app/app
+      - worker_tmp:/tmp/drone_work
+
+  martin:
+    image: ghcr.io/maplibre/martin:v0.15.0
+    container_name: drone-acharya-martin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-drone_acharya}
+    volumes:
+      - ./martin.yaml:/etc/martin/config.yaml:ro
+    command:
+      - --config=/etc/martin/config.yaml
+    ports:
+      - "${MARTIN_PORT:-3001}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  ml-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: drone-acharya-ml-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-drone_acharya}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-minioadmin}
+      AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
+      AWS_S3_ENDPOINT: minio:9000
+      AWS_HTTPS: "NO"
+      AWS_VIRTUAL_HOSTING: "FALSE"
+      ONNX_MODEL_PATH: /app/models/alphacadastral_fp32.onnx
+      ONNX_MODEL_FALLBACK_PATH: /app/models/alphacadastral_fp16.onnx
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      GDAL_CACHEMAX: "256"
+      WORKER_TMP_DIR: /tmp/drone_work
+    command: celery -A app.workers.celery_app:celery_app worker -Q ml_onnx -P solo --concurrency=1 --loglevel=info
+    volumes:
+      - ./backend/app:/app/app
+      - ./models:/app/models:ro
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  worker_tmp:
