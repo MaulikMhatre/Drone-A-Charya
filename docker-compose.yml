@@ -187,7 +187,9 @@ services:
       AWS_HTTPS: "NO"
       AWS_VIRTUAL_HOSTING: "FALSE"
       ONNX_MODEL_PATH: /app/models/alphacadastral_fp32.onnx
-      ONNX_MODEL_FALLBACK_PATH: /app/models/alphacadastral_fp16.onnx
+      ONNX_MODEL_FALLBACK_PATH: ""
+      ONNX_EXPECTED_SHA256: ebac582318a15cb59031e253e70352f7a5ea5c36aa218490454271992684d52e
+      ORT_INTRA_OP_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
@@ -197,6 +199,7 @@ services:
     volumes:
       - ./backend/app:/app/app
       - ./models:/app/models:ro
+      - worker_tmp:/tmp/drone_work
 
 volumes:
   postgres_data:

@@ -17,3 +17,4 @@ onnxruntime>=1.18.0
 pytest==8.3.4
 httpx==0.28.1
 pmtiles==3.8.2
+argon2-cffi==23.1.0

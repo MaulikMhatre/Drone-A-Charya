@@ -20,9 +20,50 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    # Auth (HS256 JWT; MUST be set via AUTH_SECRET_KEY environment variable)
+    # Auth (HS256 JWT compatibility + server-managed HttpOnly cookie sessions)
     auth_secret_key: str = ""
     auth_token_ttl_seconds: int = 3600
+    session_cookie_name: str = "dac_session"
+    csrf_cookie_name: str = "dac_csrf"
+    session_ttl_seconds: int = 12 * 3600  # 12 hours default
+    session_remember_ttl_seconds: int = 14 * 24 * 3600  # 14 days when remember_me=True
+    session_cookie_secure: bool | None = None  # None = auto (True in production)
+    session_cookie_samesite: str = "lax"
+    session_cookie_domain: str | None = None
+    password_reset_ttl_seconds: int = 3600  # 1 hour
+    email_verification_ttl_seconds: int = 24 * 3600  # 24 hours
+    auth_max_failed_logins: int = 5
+    auth_lockout_seconds: int = 15 * 60  # 15 minutes
+    auth_allow_self_registration: bool = True
+    auth_require_email_verification_for_login: bool = False  # Set True when SMTP is configured in prod
+    public_app_url: str = "http://localhost:3000"
+
+    # Rate Limiting (Redis-backed with graceful local fallback for tests)
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = 15
+    rate_limit_register_per_minute: int = 10
+    rate_limit_reset_per_minute: int = 8
+
+    # Email Delivery (optional SMTP; dev/test writes non-password link preview only in dev mode)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "noreply@drone-a-charya.local"
+    smtp_use_tls: bool = True
+    dev_expose_action_tokens: bool = False  # True ONLY in explicit local dev/test without SMTP
+
+    # OIDC / SSO Extensibility (disabled until configured)
+    oidc_enabled: bool = False
+    oidc_provider_name: str = ""
+    oidc_issuer_url: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_redirect_uri: str = ""
+
+    # Internal tile upstream URLs for authenticated backend proxy
+    titiler_internal_url: str = ""
+    martin_internal_url: str = ""
 
     # Database
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/drone_acharya"

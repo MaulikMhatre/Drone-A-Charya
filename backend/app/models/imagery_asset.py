@@ -20,6 +20,12 @@ class ImageryAsset(Base):
     actual_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
 
     asset_role: Mapped[str] = mapped_column(String(32), nullable=False, default="orthomosaic")
+    organization_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     source_asset_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("imagery_assets.id", ondelete="SET NULL"), nullable=True, index=True
     )
