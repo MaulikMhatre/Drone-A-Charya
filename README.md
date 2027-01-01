@@ -1,75 +1,86 @@
-# DRONE-A-CHARYA
+# Drone-A-Charya
 
-AI-assisted cadastral mapping, spatial quality assurance, human-in-the-loop WebGIS verification, and versioned PMTiles publishing platform for India.
+**AI-assisted cadastral mapping, multi-source geospatial reconciliation, human-in-the-loop WebGIS verification, and versioned PMTiles publishing platform for India.**
 
-> **Important Legal & Data-Authority Disclaimer**  
-> Machine-generated geometries, topology QA flags, and published PMTiles candidate layers are **machine-assisted review outputs**. They do **not** constitute legal land ownership records, official survey numbers, ULPIN assignments, or legally surveyed boundaries. Official survey records provide the reference for cadastral reconciliation, and all discrepancies require review by authorized personnel.
+![Next.js 14](https://img.shields.io/badge/Next.js-14.2-0f172a?logo=next.js)
+![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11+-0f6b63?logo=fastapi)
+![PostGIS 3.4.3](https://img.shields.io/badge/PostgreSQL%2016-PostGIS%203.4.3-336791?logo=postgresql)
+![MapLibre GL](https://img.shields.io/badge/MapLibre%20GL-4.7-396cb2)
+![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-CPU%20FP32-005ced?logo=onnx)
+![PMTiles v3](https://img.shields.io/badge/PMTiles-v3-2dd4bf)
+
+> **Legal & Data-Authority Notice**  
+> Machine-generated geometries, topology QA findings, reconciliation metrics, and published PMTiles candidate layers are **review aids**, not legal land ownership records, official survey numbers, ULPIN assignments, or legally surveyed boundaries. A spatial discrepancy does not establish encroachment or a legal boundary violation; authoritative survey records remain the legal reference and all findings require review by authorized personnel.
 
 ---
 
 ## Table of Contents
 
-1. [Project Status & Phase Roadmap](#project-status--phase-roadmap)
+1. [Platform Capabilities](#platform-capabilities)
 2. [System Architecture](#system-architecture)
-3. [Repository Folder Structure](#repository-folder-structure)
-4. [Pipeline Stages](#pipeline-stages)
-   - [Stage 1 — Raster Ingestion & COG Conversion](#stage-1--raster-ingestion--cog-conversion)
-   - [Stage 2 — Four-Channel ONNX Inference](#stage-2--four-channel-onnx-inference)
-   - [Stage 2.5 — PostGIS Topology QA Engine](#stage-25--postgis-topology-qa-engine)
-   - [Stage 3 — WebGIS Editing Studio](#stage-3--webgis-editing-studio)
-   - [Stage 4 (Phase F) — Versioned PMTiles Publication](#stage-4-phase-f--versioned-pmtiles-publication)
-5. [Database Schema & Alembic Migrations](#database-schema--alembic-migrations)
-6. [API Reference](#api-reference)
-7. [Docker Services & Ports](#docker-services--ports)
-8. [Environment Variables](#environment-variables)
-9. [Local Development Setup](#local-development-setup)
-10. [Security, Privacy & RBAC](#security-privacy--rbac)
-11. [Testing & Verification](#testing--verification)
-12. [Known Limitations & Production Readiness Checklist](#known-limitations--production-readiness-checklist)
-13. [Planned Next Phases](#planned-next-phases)
+   - [Service & Data-Flow Topology](#service--data-flow-topology)
+   - [End-to-End Land Investigation Workflow](#end-to-end-land-investigation-workflow)
+   - [Authentication, RBAC & Tile Proxy Flow](#authentication-rbac--tile-proxy-flow)
+   - [Core Domain Entity-Relationship Diagram](#core-domain-entity-relationship-diagram)
+3. [Application Modules & Routes](#application-modules--routes)
+4. [Repository Structure](#repository-structure)
+5. [Core Subsystems](#core-subsystems)
+6. [Database Schema & Migrations](#database-schema--migrations)
+7. [API Reference](#api-reference)
+8. [Docker Services & Ports](#docker-services--ports)
+9. [Environment Configuration](#environment-configuration)
+10. [Local Development Setup](#local-development-setup)
+11. [Security, Privacy & RBAC](#security-privacy--rbac)
+12. [Testing & Verification](#testing--verification)
+13. [Operational Notes & Known Limitations](#operational-notes--known-limitations)
+14. [Data Attribution & Documentation](#data-attribution--documentation)
 
 ---
 
-## Project Status & Phase Roadmap
+## Platform Capabilities
 
-| Phase | Scope | Status | Verification Summary |
-| --- | --- | --- | --- |
-| **Phase A** | Complete codebase audit | Completed | Full architecture, DB, worker, API, ML, and UI audit completed |
-| **Phase B** | Stage 1 — Raster ingestion hardening & Alembic baseline | Completed & live-verified | Live Docker/PostGIS/Redis/MinIO multipart upload, idempotency, abort, retry-enqueue, RGB-only DSM gate, RGB+DSM pairing, Alembic `0001→0002` round-trip |
-| **Phase C** | Stage 2 — ONNX inference hardening | Completed & live-verified | `processing_runs` checkpoints, raised-cosine stitching, `/vsis3/` `AWSSession`, FP16→FP32 fallback, live CPU ONNX inference in `ml-worker` |
-| **Phase D** | Stage 2.5 — PostGIS topology QA hardening | Completed & live-verified | Rule engine `v2.0`, deterministic `ROAD`-only seam merge, human-review/resolved flag preservation, 10 synthetic PostGIS scenarios & 3× idempotency |
-| **Phase E** | Stage 3 — WebGIS editing studio hardening | Completed & live-verified | HS256 JWT + part-scoped RBAC, optimistic locking (`409`), MultiPolygon Terra Draw editing, append-only audit trigger, PII-free MVT functions |
-| **Phase F** | Versioned PMTiles publication system | Completed & live-verified | Real API → Redis → Celery (`cpu_geo`) → PostGIS `ST_AsMVT` → `pmtiles==3.8.2` → MinIO (`drone-published`) → HTTP Range `206`, failure recovery, rollback |
-| **Ops Fix** | Martin container PostGIS 3.4.3 compatibility & PII lockdown | Completed & live-verified | Pinned `ghcr.io/maplibre/martin:v0.15.0`, added [`martin.yaml`](martin.yaml) disabling raw table auto-publish, fixed IPv4 healthcheck |
-| **Phase G** | India-wide administrative map (India → State → District → City/Town → Village → Village Part) | **Not started** | Planned next phase using LGD codes |
-| **Future** | Physical-feature extraction, official record reconciliation, suspected encroachment intelligence | **Out of scope (not started)** | Deferred until core platform & Phase G are complete |
-
-> **Honest verification note:** Interactive browser end-to-end click-through (MapLibre Live mode layers, hover tooltips, selection, Terra Draw editing, and Live ↔ PMTiles toggle) has **not** been automated in a headless browser yet. Backend, PostGIS, Celery, MinIO, TiTiler, Martin MVT, TypeScript, and Next.js build checks have been verified.
+| Area | Capabilities |
+| --- | --- |
+| **Raster Ingestion & COG** | Multipart presigned S3/MinIO GeoTIFF uploads, checksum & size verification, idempotent completion, abort/cleanup, safe enqueue recovery, GDAL Cloud-Optimized GeoTIFF conversion, strict RGB+DSM CRS/resolution/alignment pairing gate. |
+| **AI Feature Extraction** | Pure ONNX Runtime CPU inference (`4 × 512 × 512` RGB+DSM input), direct `/vsis3/` COG reads, raised-cosine tile stitching, checkpointed `processing_runs` provenance, non-destructive atomic DB swap preserving human-verified features. |
+| **Topology Quality Assurance** | Metric PostGIS rule engine (`v2.0`) checking invalid geometries, duplicates, parcel overlaps, slivers, and small fragments; deterministic road-only seam merging; fingerprint deduplication; full preservation of manual and reviewed flags. |
+| **Reference Data Registry** | Bounded-memory, idempotent ingestion of external cadastral/building/road/water datasets with separate evidence dimensions (authority, positional accuracy, freshness, geometry quality, coverage, lineage) and tile-edge clipping heuristics. |
+| **Multi-Source Reconciliation** | PostGIS spatial linkage (`ST_Intersects`) between imagery parts and overlapping reference datasets, geometric similarity metrics, split/merge/duplicate/missing detection, explainable evidence breakdown, and auditable human review queues. |
+| **GIS Editing Studio** | Glass Cartographic Intelligence dual-theme workspace with synchronized side-by-side (`Split`) and single-canvas (`Full`) MapLibre views, RGB/DSM switching, live PostGIS vector tiles, Terra Draw MultiPolygon editing, undo/redo, feature search, optimistic locking (`409`), and append-only audit history. |
+| **India Administrative Explorer** | Hierarchical drill-down (`India → State → District → Tehsil → Village`) backed by indexed registries and PMTiles layers, debounced village search, proximity checks, and live publication status badges. |
+| **Versioned PMTiles & Reports** | Advisory-locked immutable snapshots, PII-free `ST_AsMVT` → PMTiles v3 packaging, magic-header/SHA-256 verification, atomic activation, rollback/retry, and downloadable PDF, CSV, and GeoJSON investigation reports. |
+| **Enterprise Auth & Multi-Tenancy** | Server-managed `HttpOnly` cookie sessions (PostgreSQL SHA-256 tokens) + HS256 JWT compatibility, CSRF protection, Redis rate limiting, lockout policy, org switching, role-based access control, security audit events, and optional SMTP/OIDC hooks. |
 
 ---
 
 ## System Architecture
 
-### Service & Data-Flow Architecture
+### Service & Data-Flow Topology
 
 ```mermaid
 flowchart TB
     subgraph Client["Browser Client (Next.js 14 / React 18 / TypeScript)"]
-        UI["GeoTiffUploader & CogMapViewer"]
-        Map["MapLibre GL JS + Terra Draw + pmtiles protocol"]
-        UI --> Map
+        Nav["Global Glass Nav & Command Palette"]
+        Studio["GIS Studio (MapLibre GL + Terra Draw)"]
+        Explore["Explore & Reconciliation Views"]
+        Nav --> Studio
+        Nav --> Explore
     end
 
-    subgraph API["FastAPI Backend (Port 8000)"]
-        FastAPI["/api/v1/{uploads,jobs,features,publications}"]
-        Auth["HS256 JWT + Part-Scoped RBAC (security.py)"]
-        FastAPI --> Auth
+    subgraph Backend["FastAPI Backend (Port 8000)"]
+        API["REST API (/api/v1/*)"]
+        Auth["Auth, CSRF, Rate Limit & Org RBAC"]
+        Proxy["Authenticated Tile Proxy (/api/v1/tiles)"]
+        Reports["Report Generator (PDF / CSV / GeoJSON)"]
+        API --> Auth
+        API --> Proxy
+        API --> Reports
     end
 
-    subgraph Data["Persistence & Messaging"]
-        PG[("PostgreSQL 16.4 + PostGIS 3.4.3\n(Port 5433 -> 5432)")]
+    subgraph Data["Persistence, Cache & Object Storage"]
+        PG[("PostgreSQL 16 + PostGIS 3.4.3\n(Host 5433 -> 5432)")]
         Redis[("Redis 7\nBroker DB 0 / Results DB 1 / PubSub")]
-        MinIO[("MinIO S3-Compatible Storage\nPorts 9000 / 9001")]
+        MinIO[("MinIO S3 Storage\nPorts 9000 / 9001")]
         RawBkt["drone-raw (private)"]
         CogBkt["drone-cog (download)"]
         PubBkt["drone-published (download)"]
@@ -79,451 +90,398 @@ flowchart TB
     end
 
     subgraph Workers["Celery Workers"]
-        CPU["worker (queue: cpu_geo)\nGDAL COG / Topology QA / PMTiles"]
-        ML["ml-worker (queue: ml_onnx)\nONNX Runtime (CPU, FP32 default)"]
+        CPU["worker (queue: cpu_geo)\nCOG / Topology QA / Import / Recon / PMTiles"]
+        ML["ml-worker (queue: ml_onnx)\nONNX Runtime CPU (FP32 default)"]
     end
 
-    subgraph TileServers["Tile & Raster Serving"]
-        TiTiler["TiTiler 0.18.5 (Port 8080)\nCOG Raster Tiles"]
-        Martin["Martin v0.15.0 (Port 3001 -> 3000)\nConfig: martin.yaml (functions only)"]
+    subgraph Tiles["Internal Tile & Raster Servers"]
+        TiTiler["TiTiler 0.18.5 (Port 8080)\nCOG Raster Tiles & Band Stats"]
+        Martin["Martin v0.15.0 (Port 3001 -> 3000)\nmartin.yaml (SQL MVT Functions Only)"]
     end
 
-    %% Client interactions
-    UI -->|"Presigned multipart PUT"| RawBkt
-    UI -->|"REST + SSE /api/v1/jobs/{id}/stream"| FastAPI
-    Map -->|"Raster tiles (COG)"| TiTiler
-    Map -->|"Live MVT (mvt_cadastral_features,\nmvt_topology_flags)"| Martin
-    Map -->|"HTTP Range 206 (PMTiles v3)"| PubBkt
+    Client -->|"Presigned multipart PUT"| RawBkt
+    Client -->|"REST + SSE + Cookies/CSRF"| API
+    Studio -->|"COG/DSM & MVT requests"| Proxy
+    Explore -->|"HTTP Range 206 (PMTiles v3)"| PubBkt
 
-    %% API interactions
-    FastAPI -->|"SQLAlchemy / psycopg"| PG
-    FastAPI -->|"Task dispatch & SSE subscribe"| Redis
-    FastAPI -->|"Presign / head / abort"| MinIO
+    Proxy -->|"Authenticated range requests"| TiTiler
+    Proxy -->|"Authenticated MVT requests"| Martin
 
-    %% Worker interactions
-    Redis -->|"cpu_geo tasks"| CPU
-    Redis -->|"ml_onnx tasks"| ML
+    API -->|"SQLAlchemy / psycopg"| PG
+    API -->|"Task dispatch / SSE / Rate limits"| Redis
+    API -->|"Presign / head / abort"| MinIO
+    Reports -->|"Spatial & audit queries"| PG
+
+    Redis -->|"cpu_geo queue"| CPU
+    Redis -->|"ml_onnx queue"| ML
     CPU -->|"Read raw / write COG & PMTiles"| MinIO
-    CPU -->|"PostGIS QA, snapshots, job status"| PG
+    CPU -->|"PostGIS QA, links, snapshots"| PG
     CPU -->|"Progress events"| Redis
-    ML -->|"Read COG via /vsis3/ AWSSession"| CogBkt
-    ML -->|"Bulk atomic swap + processing_runs"| PG
+    ML -->|"COG reads via /vsis3/"| CogBkt
+    ML -->|"Atomic feature swap & run log"| PG
     ML -->|"Tile progress events"| Redis
 
-    %% Tile servers
     TiTiler -->|"S3 range reads"| CogBkt
-    Martin -->|"PII-free SQL MVT functions"| PG
+    Martin -->|"PII-free ST_AsMVT functions"| PG
 ```
 
-### Asynchronous Processing Pipeline
+### End-to-End Land Investigation Workflow
 
 ```mermaid
 flowchart LR
-    U["1. Multipart Upload\n(.tif/.tiff -> drone-raw)"] --> V["2. Stage 1 Worker\nValidate raster & convert\nto verified COG (drone-cog)"]
-    V --> G{"DSM paired &\naligned?"}
-    G -->|"No (dsm_status=missing)"| B["Blocked from AI\n(awaits /uploads/pair-dsm)"]
-    G -->|"Yes (4-channel RGB+DSM)"| AI["3. Stage 2 ML Worker\n512x512 ONNX inference\n384px stride + cosine stitch"]
-    AI --> QA["4. Stage 2.5 Worker\nPostGIS Topology QA v2.0\n& routing tiers"]
-    QA --> R["READY_FOR_REVIEW\n(Martin MVT live tiles)"]
-    R --> E["5. Stage 3 Editing Studio\nAuth + version 409 + Terra Draw\n+ append-only audit log"]
-    E --> P["6. Phase F Publish\nImmutable snapshot -> ST_AsMVT\n-> PMTiles v3 -> validate\n-> MinIO -> atomic activate"]
+    U["1. Upload GeoTIFF\n(Multipart -> drone-raw)"] --> C["2. Validate & Convert\nVerified COG (drone-cog)"]
+    C --> G{"Aligned DSM\npaired?"}
+    G -->|"No (missing)"| W["Await DSM Pairing\n(No zero-fill injection)"]
+    G -->|"Yes (RGB+DSM)"| AI["3. ONNX Inference\n(512x512, cosine stitch)"]
+    AI --> QA["4. PostGIS Topology QA\n(Metric rules v2.0)"]
+    QA --> REC["5. Reconciliation\n(Overlap ref sources &\nevidence scoring)"]
+    REC --> ST["6. GIS Studio & Review\n(Edit, Undo/Redo, 409 lock,\naudit trail, decisions)"]
+    ST --> PUB["7. Publish PMTiles v3\n(Snapshot -> validate ->\nMinIO -> atomic swap)"]
+    PUB --> EXP["8. Explore & Export\n(India map + PDF/CSV/GeoJSON)"]
+```
+
+### Authentication, RBAC & Tile Proxy Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as Next.js Frontend
+    participant API as FastAPI Backend
+    participant DB as PostgreSQL
+    participant Tile as TiTiler / Martin
+
+    User->>UI: Sign in (email + password)
+    UI->>API: POST /api/v1/auth/login
+    API->>DB: Verify Argon2/bcrypt hash, lockout & org membership
+    API->>DB: Store SHA-256 session token hash
+    API-->>UI: Set HttpOnly dac_session + dac_csrf cookies
+
+    User->>UI: Open GIS Studio / Edit polygon
+    UI->>API: GET /api/v1/tiles/mvt/{layer}/{z}/{x}/{y}?part_id=...
+    API->>API: Validate session cookie & org/part scope
+    API->>Tile: Forward internal request
+    Tile-->>API: Decompressed MVT / COG bytes
+    API-->>UI: Stream tile response
+
+    UI->>API: PATCH /api/v1/features/{id} (expected_version + X-CSRF-Token)
+    API->>API: Verify CSRF, role (gis_analyst/pm/admin) & scope
+    API->>DB: Lock row FOR UPDATE, validate ST_IsValid, append audit log
+    DB-->>API: Updated feature (v+1) or conflict (409)
+    API-->>UI: 200 OK or 409 Conflict
+```
+
+### Core Domain Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    ORGANIZATIONS ||--o{ ORG_MEMBERSHIPS : contains
+    USERS ||--o{ ORG_MEMBERSHIPS : holds
+    USERS ||--o{ USER_SESSIONS : owns
+    USERS ||--o{ SECURITY_AUDIT_EVENTS : triggers
+
+    IMAGERY_ASSETS ||--o{ PROCESSING_JOBS : schedules
+    IMAGERY_ASSETS ||--o{ PROCESSING_RUNS : records
+    IMAGERY_ASSETS ||--o| IMAGERY_ASSETS : pairs_dsm
+
+    PROCESSING_RUNS ||--o{ CADASTRAL_FEATURES : generates
+    CADASTRAL_FEATURES ||--o{ TOPOLOGY_FLAGS : flagged_by
+    QA_EXECUTION_RUNS ||--o{ TOPOLOGY_FLAGS : emits
+    CADASTRAL_FEATURES ||--o{ PARCEL_AUDIT_LOGS : audited_in
+
+    REFERENCE_SOURCES ||--o{ REFERENCE_IMPORT_RUNS : imports
+    REFERENCE_SOURCES ||--o{ REFERENCE_FEATURES : stores
+    IMAGERY_ASSETS ||--o{ PART_REFERENCE_LINKS : overlaps
+
+    RECONCILIATION_RUNS ||--o{ RECONCILIATION_RESULTS : produces
+    RECONCILIATION_RESULTS ||--o{ RECONCILIATION_REVIEW_LOGS : reviewed_by
+
+    PUBLICATION_VERSIONS ||--o{ PUBLICATION_SNAPSHOT_FEATURES : freezes
 ```
 
 ---
 
-## Repository Folder Structure
+## Application Modules & Routes
+
+The frontend uses Next.js 14 App Router with a unified **Glass Cartographic Intelligence** design system (`Inter` + `JetBrains Mono`, frosted dual-mode **Light** & **Dark** themes, responsive global navbar with workspace switcher, `⌘K` Command Palette, and mobile drawer).
+
+| Route | Module | Purpose |
+| --- | --- | --- |
+| `/` | **Dashboard & Ingestion** | Operational KPIs, multipart GeoTIFF upload, RGB+DSM pairing, processing job table, search/filter, and live SSE progress. |
+| `/studio` | **Studio Launcher** | Project selector and `?feature=<uuid>` deep-link resolver routing directly to the owning job canvas. |
+| `/studio/[jobId]` | **GIS Studio** | Synchronized `Split` / `Full` MapLibre workspace with floating `Layers` rail & `Inspector` panel, RGB/DSM switch, live MVT vs PMTiles toggle, **Find feature** search, Terra Draw MultiPolygon editing, undo/redo, QA re-run, conflict reload (`409`), audit history, and PDF/CSV/GeoJSON exports. |
+| `/explore` | **India Explorer** | State → District → Tehsil → Village cascade, debounced search, proximity checks, PMTiles vector layers, and live publication badges. |
+| `/reconciliation` | **Reconciliation Desk** | Part-aware (`?part_id=`) spatial overlap context, run trigger, discrepancy queue, side-by-side map comparison, 10-dimension evidence view, and auditable review decisions. |
+| `/publications` | **Publications** | Immutable PMTiles version history, archive checksums, rollback/retry actions, and investigation report exports. |
+| `/references` | **Reference Registry** | Source authority, accuracy, temporal freshness, coverage, and upstream lineage registry for imported reference datasets. |
+| `/admin` | **Admin Console** | Organization management, member role assignments, user activation/deactivation, session revocation, and security audit event log. |
+| `/settings` | **Account & Security** | Profile management, password rotation, active device sessions (`?tab=sessions`), and personal security events. |
+| `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/unauthorized` | **Authentication Flow** | Full account lifecycle, password recovery, email verification, and access-denied screens. |
+
+---
+
+## Repository Structure
 
 ```text
 drone-a-charya/
-├── .env.example                                   # Root backend & Docker env template
-├── .gitignore                                     # Python, Next.js, ONNX, TIFF, env ignores
-├── docker-compose.yml                             # Postgres/PostGIS, Redis, MinIO, TiTiler, Martin, workers
-├── martin.yaml                                    # Locks Martin to public MVT functions (blocks raw tables)
-├── README.md                                      # This documentation
+├── .env.example                                   # Backend & infrastructure env template
+├── .gitignore                                     # Build, cache, secret, raster & weight ignores
+├── docker-compose.yml                             # Full local infrastructure & worker stack
+├── martin.yaml                                    # Martin config (SQL MVT functions only; blocks raw tables)
+├── README.md                                      # Project documentation
 │
-├── models/                                        # Local ONNX weights (git-ignored)
-│   ├── alphacadastral_fp32.onnx                   # Default working CPU model (~762 MB)
-│   └── alphacadastral_fp16.onnx                   # Fallback candidate (~384 MB; see Known Limitations)
+├── models/                                        # Local ONNX model weights (git-ignored)
+│   ├── alphacadastral_fp32.onnx                   # Default CPU model (SHA-256 pinned in compose)
+│   └── alphacadastral_fp16.onnx                   # Unusable on current ORT CPU runtime (see Known Limitations)
 │
 ├── backend/
 │   ├── alembic.ini                                # Alembic configuration
 │   ├── Dockerfile.worker                          # Shared Python 3.11 + GDAL worker image
-│   ├── MIGRATIONS.md                              # Migration & rollback quick guide
-│   ├── pytest.ini                                 # Sets pythonpath=. and testpaths=tests
+│   ├── MIGRATIONS.md                              # Database migration & rollback notes
+│   ├── pytest.ini                                 # Pytest configuration
 │   ├── requirements.txt                           # Pinned Python dependencies
-│   │
-│   ├── alembic/
-│   │   ├── env.py                                 # Online/offline migration runner
-│   │   ├── script.py.mako                         # Revision template
-│   │   └── versions/
-│   │       ├── 20261221_0001_baseline_existing_schema.py
-│   │       ├── 20261221_0002_stage1_ingestion_hardening.py
-│   │       ├── 20261221_0003_stage2_inference_hardening.py
-│   │       ├── 20261221_0004_stage2_5_topology_qa_hardening.py
-│   │       ├── 20261221_0005_stage3_editing_and_audit_hardening.py
-│   │       └── 20261221_0006_phase_f_publication_versions.py
-│   │
-│   ├── sql/                                       # Preserved fresh-DB Docker init scripts
-│   │   ├── init.sql                               # Core schema (imagery_assets, processing_jobs)
+│   ├── scripts/
+│   │   └── bootstrap_admin.py                     # CLI helper to seed initial admin user & org
+│   ├── sql/                                       # Fresh Docker PostGIS initialization scripts
+│   │   ├── init.sql                               # imagery_assets, processing_jobs
 │   │   ├── 02_cadastral.sql                       # cadastral_features + initial MVT function
 │   │   └── 03_topology_and_audit.sql              # topology_flags, parcel_audit_logs + MVT function
-│   │
+│   ├── alembic/
+│   │   ├── env.py
+│   │   ├── script.py.mako
+│   │   └── versions/                              # 12 additive revisions (0001 -> 0012)
 │   ├── app/
 │   │   ├── main.py                                # FastAPI app factory, CORS, /health, /ready
 │   │   ├── api/v1/
-│   │   │   ├── router.py                          # Aggregates v1 routers
+│   │   │   ├── router.py                          # Aggregates all 11 v1 endpoint routers
 │   │   │   └── endpoints/
-│   │   │       ├── uploads.py                     # Multipart init/sign/complete/abort/retry/pair-dsm
-│   │   │       ├── jobs.py                        # Job status & Redis SSE progress stream
-│   │   │       ├── features.py                    # Auth/RBAC GET/PATCH/DELETE + audit & flag sync
-│   │   │       └── publications.py                # Public & privileged PMTiles publication API
-│   │   ├── core/
-│   │   │   ├── config.py                          # Pydantic Settings from env vars
-│   │   │   ├── exceptions.py                      # Structured domain exceptions (400/404/409/etc.)
-│   │   │   ├── logging.py                         # JSON structured logging setup
-│   │   │   └── security.py                        # Stdlib HS256 JWT + role/part-scope RBAC
-│   │   ├── db/
-│   │   │   ├── base.py                            # SQLAlchemy declarative base
-│   │   │   └── session.py                         # Engine, SessionLocal, get_db dependency
-│   │   ├── models/
-│   │   │   ├── imagery_asset.py                   # imagery_assets ORM model
-│   │   │   ├── processing_job.py                  # processing_jobs ORM model
-│   │   │   └── cadastral_feature.py               # cadastral_features, topology_flags, audit ORM
-│   │   ├── schemas/
-│   │   │   ├── upload.py                          # Upload & DSM pairing request/response schemas
-│   │   │   ├── job.py                             # Job status & Martin URL schemas
-│   │   │   ├── feature.py                         # Feature detail/patch/delete/audit schemas
-│   │   │   └── publication.py                     # Public & privileged publication schemas
-│   │   ├── services/
-│   │   │   ├── storage_service.py                 # Boto3 MinIO/S3 wrapper (presign, head, put, delete)
-│   │   │   ├── upload_service.py                  # Idempotent multipart upload lifecycle & DSM pairing
-│   │   │   ├── raster_service.py                  # TIFF validation, COG verification, alignment checks
-│   │   │   ├── pmtiles_service.py                 # PostGIS ST_AsMVT -> PMTiles v3 build & validation
-│   │   │   └── publication_service.py             # Advisory-locked snapshot, publish, rollback, retry
+│   │   │       ├── admin.py                       # Org, membership, user & security-event admin API
+│   │   │       ├── auth.py                        # Cookie session, CSRF, register/reset/sessions API
+│   │   │       ├── explore.py                     # India admin hierarchy & PMTiles discovery API
+│   │   │       ├── features.py                    # CRUD, search, context, QA trigger, audit API
+│   │   │       ├── jobs.py                        # Job listing, detail & Redis SSE stream API
+│   │   │       ├── publications.py                # Public & privileged PMTiles publication API
+│   │   │       ├── reconciliation.py              # Overlap context, runs, results & review API
+│   │   │       ├── references.py                  # Reference source registry & import API
+│   │   │       ├── reports.py                     # Part-level PDF / CSV / GeoJSON export API
+│   │   │       ├── tiles.py                       # Authenticated TiTiler COG & Martin MVT proxy
+│   │   │       └── uploads.py                     # Multipart upload, DSM pairing & AI trigger API
+│   │   ├── core/                                  # config, exceptions, logging, rate_limit, security
+│   │   ├── db/                                    # SQLAlchemy base & session management
+│   │   ├── models/                                # auth, cadastral_feature, imagery_asset, processing_job, reconciliation, reference_data
+│   │   ├── schemas/                               # Pydantic request/response contracts
+│   │   ├── services/                              # storage, upload, raster, auth, email, oidc, mvt_decoder, pmtiles, publication, reference, reconciliation (+metrics/evidence), report
 │   │   └── workers/
-│   │       ├── celery_app.py                      # Celery queues (cpu_geo, ml_onnx) & task routes
-│   │       ├── ml/
-│   │       │   ├── model_loader.py                # ONNX Runtime loader, fallback, SHA-256, health check
-│   │       │   ├── inference_utils.py             # Tiling, normalization, raised-cosine stitching
-│   │       │   └── evaluation.py                  # IoU, Dice, Precision, Recall, Boundary F1 metrics
-│   │       └── tasks/
-│   │           ├── cog_task.py                    # Stage 1 validation, COG conversion, DSM gate
-│   │           ├── ai_inference_task.py           # Stage 2 windowed ONNX inference & atomic DB write
-│   │           ├── topology_task.py               # Stage 2.5 PostGIS topology QA engine v2.0
-│   │           └── publication_task.py            # Phase F async PMTiles packaging & activation
-│   │
-│   └── tests/
-│       ├── test_alembic_migrations.py             # Migration chain & revision safety tests
-│       ├── test_uploads.py                        # Upload validation & API unit tests
-│       ├── test_stage1_uploads_and_cog.py         # Idempotency, abort, retry-enqueue, DSM gate tests
-│       ├── test_raster_service.py                 # TIFF/COG compliance & alignment tests
-│       ├── test_model_loader.py                   # ONNX fallback, checksum, contract tests
-│       ├── test_inference_utils.py                # Stitching, normalization, metrics tests
-│       ├── test_ai_inference_task.py              # Checkpoints, retries, atomic swap tests
-│       ├── test_topology_task.py                  # Topology QA v2.0 & preservation tests
-│       ├── test_security_and_features.py          # JWT, RBAC, 409 conflict, MultiPolygon, audit tests
-│       └── test_pmtiles_and_publications.py       # PMTiles archive, validation, PII exclusion tests
+│   │       ├── celery_app.py                      # Queues (cpu_geo, ml_onnx) & routing
+│   │       ├── ml/                                # model_loader, inference_utils, evaluation
+│   │       └── tasks/                             # cog, ai_inference, topology, reference_import, reconciliation, publication
+│   └── tests/                                     # 16 pytest modules covering DB, ML, QA, GIS, security & exports
 │
-└── frontend/
-    ├── .env.local.example                         # Frontend public URL template
-    ├── package.json                               # Next.js 14, MapLibre GL 4.7, Terra Draw, pmtiles
-    ├── package-lock.json                          # Locked npm dependencies
-    ├── tsconfig.json                              # Strict TypeScript configuration
-    └── src/
-        ├── app/
-        │   ├── globals.css                        # Application styling
-        │   ├── layout.tsx                         # Root layout
-        │   └── page.tsx                           # Main workflow shell (Upload -> Map/Edit)
-        ├── lib/
-        │   └── apiClient.ts                       # Typed fetch wrapper with Bearer token support
-        ├── types/
-        │   └── geo.ts                             # Shared GeoJSON, asset, job, feature, publication types
-        └── features/
-            ├── upload/
-            │   ├── components/GeoTiffUploader.tsx # Multipart GeoTIFF upload UI
-            │   ├── hooks/useMultipartUpload.ts    # Chunked upload orchestration, retry & abort
-            │   └── services/uploadApi.ts          # Upload API client calls
-            └── map/
-                ├── components/CogMapViewer.tsx    # MapLibre + TiTiler + Martin MVT + PMTiles + Terra Draw
-                ├── components/FeatureEditDrawer.tsx # Versioned inspector, 409 conflict UI, audit history
-                ├── hooks/useJobPolling.ts         # Polling fallback for job status
-                ├── hooks/useJobProgress.ts        # SSE consumer for live progress updates
-                ├── services/featureApi.ts         # Feature GET/PATCH/DELETE API client
-                └── services/publicationApi.ts     # Public & privileged publication API client
+├── frontend/
+│   ├── .env.local.example                         # Frontend public env template
+│   ├── next.config.mjs                            # Next.js configuration
+│   ├── package.json                               # Dependencies & npm scripts
+│   ├── tsconfig.json                              # Strict TypeScript config
+│   ├── vitest.config.ts                           # Unit test config
+│   ├── public/                                    # Static brand/preview assets
+│   └── src/
+│       ├── app/                                   # App Router pages, layout, globals.css, error/loading boundaries
+│       ├── components/                            # PortalNav, CommandPalette, ThemeToggle, AuthGuard, AuthProvider, AuthShell, Icons, Can, MapErrorBoundary, shared ui
+│       ├── features/
+│       │   ├── explore/                           # IndiaExploreMap, exploreApi
+│       │   ├── map/                               # useJobProgress (SSE), featureApi, publicationApi
+│       │   ├── reconciliation/                    # ReconciliationStudio, MapView, EvidencePanel, API
+│       │   ├── references/                        # referenceApi
+│       │   ├── reports/                           # reportUrls + tests
+│       │   ├── studio/                            # SplitStudioCanvas, StatusBar, useUndoRedo, geometryUtils, API, types
+│       │   └── upload/                            # GeoTiffUploader, useMultipartUpload, uploadApi
+│       ├── lib/                                   # apiClient, authApi, errorMapper, queryClient/Keys, format, basemaps, mapConfig, pmtilesProtocol, symbology, tileAuth, permissions, safeRedirect
+│       ├── providers/                             # QueryProvider, ThemeProvider
+│       └── types/                                 # Shared GeoJSON & domain TypeScript interfaces
+│
+├── data/                                          # Local reference PMTiles, GeoJSONs, hierarchy JSONs (large/external ignored)
+├── ground_truth/                                  # Reference evaluation vector files
+├── reports/data_audit/                            # Dataset inventory, quality & coverage matrices
+├── docs/                                          # Detailed end-to-end & QA verification reports
+└── test-results/                                  # Organized backend, frontend, security & E2E verification artifacts
 ```
 
 ---
 
-## Pipeline Stages
+## Core Subsystems
 
-### Stage 1 — Raster Ingestion & COG Conversion
+### 1. Raster Ingestion & Cloud-Optimized GeoTIFF Processing
+- **Modules:** `uploads.py`, `upload_service.py`, `raster_service.py`, `storage_service.py`, `cog_task.py`
+- Presigned S3/MinIO multipart upload lifecycle (5 MiB min part size, 16 MiB default, 10 GiB max) with idempotent completion, abort/cleanup, checksum verification, and broker-failure recovery (`/jobs/{job_id}/retry-enqueue`).
+- Validates TIFF structure, CRS, bounds, pixel dimensions (`MAX_RASTER_DIMENSION`), GSD, band count, and nodata; generates and verifies GDAL COGs with internal tiling and overviews.
+- **Strict DSM gate:** RGB-only orthomosaics ingest cleanly with `dsm_status="missing"` and **never** silently inject zero-filled DSM bands. Four-channel inference stays blocked until a CRS- and alignment-verified DSM is paired via `POST /api/v1/uploads/pair-dsm`.
 
-- **Files:** `uploads.py`, `upload_service.py`, `raster_service.py`, `storage_service.py`, `cog_task.py`
-- **Capabilities:**
-  - Multipart presigned S3/MinIO uploads (5 MiB minimum part size, 16 MiB default, 10 GiB max).
-  - Idempotent upload completion, incomplete multipart abort & cleanup, object size & checksum verification.
-  - Safe Celery enqueue recovery via `POST /api/v1/uploads/jobs/{job_id}/retry-enqueue`.
-  - Raster validation: TIFF integrity, CRS, bounds, dimensions (`max_raster_dimension`), GSD/resolution, band count/order, nodata detection, RGB validation.
-  - Genuine COG conversion (GDAL, `PREDICTOR=2/3`, internal tiling when larger than block size, overviews) and post-conversion compliance verification (`verify_cog_compliance`).
-  - **Explicit DSM gate:** RGB-only orthomosaics succeed into Stage 1 with `dsm_status="missing"` and **do not** trigger 4-channel AI inference or silently inject zero-valued DSM bands. Valid, CRS- and alignment-checked DSMs are paired via `POST /api/v1/uploads/pair-dsm`.
+### 2. Windowed ONNX Inference
+- **Modules:** `model_loader.py`, `inference_utils.py`, `evaluation.py`, `ai_inference_task.py`
+- Runs pure **ONNX Runtime** (no PyTorch dependency) against input `(N, 4, 512, 512)` `float32`, emitting `parcel_logits`, `bldg_logits`, `edge_logits`, `road_logits`, `landuse_logits`, and `tangent`.
+- Streams COGs directly from MinIO via `/vsis3/` (`AWSSession`), tiles at `512 × 512` with `384 px` stride and raised-cosine probability blending, enforces memory cap (`AI_MAX_STITCH_PIXELS`), logs run provenance & checkpoints in `processing_runs`, and performs an atomic swap that preserves human-verified (`MAP_2_GT`) features.
+- Default CPU model `alphacadastral_fp32.onnx` is pinned via `ONNX_EXPECTED_SHA256` in `docker-compose.yml`.
 
-### Stage 2 — Four-Channel ONNX Inference
+### 3. PostGIS Topology Quality Assurance
+- **Modules:** `topology_task.py` (`rules_version="v2.0"`)
+- Executes metric spatial checks for `INVALID_GEOMETRY`, `DUPLICATE_GEOM`, parcel overlaps, `SMALL_FRAGMENT`, and `SLIVER` candidates (`PARCEL`/`BUILDING` `< 50 m²`).
+- Allows valid real-world relationships (buildings inside parcels, roads crossing parcels, adjacent parcels sharing boundaries via `ST_Touches`).
+- Deterministic seam merging applies only to compatible `ROAD` geometries, preserving survivor UUIDs.
+- Deduplicates machine flags via `flag_fingerprint` and preserves `MANUAL`, reviewed, and resolved flags; logs every run in `qa_execution_runs`.
 
-- **Files:** `model_loader.py`, `inference_utils.py`, `evaluation.py`, `ai_inference_task.py`
-- **Model contract:** Pure **ONNX Runtime** (no PyTorch, `timm`, or `transformers` imports in production code).
-  - Input tensor: `input` with shape `(N, 4, 512, 512)` `float32` (RGB + DSM).
-  - Output heads: `parcel_logits`, `bldg_logits`, `edge_logits`, `road_logits`, `landuse_logits (1, 5, 512, 512)`, `tangent (1, 2, 512, 512)`.
-  - Default model: `alphacadastral_fp32.onnx` (CPU-verified, SHA-256 verification supported via `ONNX_EXPECTED_SHA256`, fallback path supported).
-- **Capabilities:**
-  - Direct COG reading via `rasterio.session.AWSSession` (`/vsis3/`).
-  - Windowed `512 × 512` inference with `384 px` stride, raised-cosine `ProbabilityStitcher`, and stitch pixel safety cap (`ai_max_stitch_pixels=36_000_000`).
-  - `processing_runs` provenance table with checkpoint persistence and per-tile retry (`ai_max_tile_retries=2`).
-  - Non-destructive atomic swap preserving human-edited (`MAP_2_GT`) and audited features.
-  - Standalone evaluation utilities in `evaluation.py` (IoU, Dice, Precision, Recall, Boundary F1).
+### 4. Reference Data Registry & Multi-Source Reconciliation
+- **Modules:** `references.py`, `reference_service.py`, `reference_import_task.py`, `reconciliation.py`, `reconciliation_service.py`, `reconciliation_metrics.py`, `reconciliation_evidence.py`, `reconciliation_task.py`
+- Bounded-memory, idempotent ingestion of external cadastral, building, road, and water sources (with property depth/size limits and `possible_tile_clipping` heuristic flags).
+- Keeps **authority, positional accuracy, temporal freshness, geometry quality, coverage, and upstream lineage** as separate evidence dimensions rather than collapsing them into an opaque score.
+- Links imagery parts to overlapping reference datasets using PostGIS `ST_Intersects` (`part_reference_links`), explicitly excluding non-overlapping datasets.
+- Produces explainable comparison metrics (IoU, Dice, centroid shift, splits/merges/duplicates/missing candidates) and supports auditable human review queues (`reconciliation_review_logs`) with reviewer identity attribution.
 
-### Stage 2.5 — PostGIS Topology QA Engine
+### 5. WebGIS Editing Studio
+- **Modules:** `features.py`, `tiles.py`, `SplitStudioCanvas.tsx`, `StatusBar.tsx`, `useUndoRedo.ts`, `geometryUtils.ts`
+- Framed dual-pane **Split** / **Full** MapLibre layout with unobstructed rounded glass map panes, synchronized camera pan/zoom, matching subtle OSM underlay beneath the orthomosaic on both panes, and floating `Layers` and `Inspector` rails.
+- Supports RGB vs. live TiTiler DSM surface visualization (with live band statistics), layer visibility toggles, metadata feature search, `?feature=<uuid>` deep-linking, Terra Draw MultiPolygon editing (preserving all secondary components/rings), undo/redo, live topology re-validation, optimistic concurrency (`FOR UPDATE` + HTTP `409`), and append-only audit logs.
 
-- **File:** `topology_task.py` (`rules_version='v2.0'`)
-- **Capabilities:**
-  - Uses metric calculations via appropriate spatial operations (not planar degrees).
-  - Deterministic seam merging restricted to compatible `ROAD` segments, preserving survivor UUIDs so repeated QA runs stay stable.
-  - Does **not** treat normal spatial relationships as errors (buildings inside parcels, roads crossing parcels, and adjacent parcels sharing boundaries via `ST_Touches` are allowed).
-  - Detects `INVALID_GEOMETRY`, `DUPLICATE_GEOM`, parcel overlaps, `SMALL_FRAGMENT`, and `SLIVER` candidates (restricted to `PARCEL`/`BUILDING` `< 50 m²`). Gap detection is intentionally disabled where continuous coverage cannot be asserted.
-  - Idempotent upsert keyed by `flag_fingerprint` (`uq_topology_flags_machine_fingerprint`); preserves `MANUAL`, human-reviewed, and resolved flags. Stale reviewed flags are deactivated (`is_active=FALSE`) rather than deleted.
-  - Records execution provenance in `qa_execution_runs` and computes routing tiers (`HIGH` at confidence `>= 0.85`).
-
-### Stage 3 — WebGIS Editing Studio
-
-- **Backend files:** `features.py`, `security.py`, `schemas/feature.py`, `models/cadastral_feature.py`
-- **Frontend files:** `CogMapViewer.tsx`, `FeatureEditDrawer.tsx`, `featureApi.ts`, `apiClient.ts`, `geo.ts`
-- **Capabilities:**
-  - Server-verified HS256 JWT authentication and village-part-scoped RBAC (`viewer`, `editor`, `verifier`, `admin`). Client-supplied editor IDs are ignored.
-  - Optimistic concurrency control via `cadastral_features.version` and `expected_version` (`FOR UPDATE` row lock, HTTP `409 Conflict` on stale edits).
-  - Strict Polygon / MultiPolygon structure, finite WGS84 bounds, and PostGIS `ST_IsValid` validation before write.
-  - Full **MultiPolygon** round-trip editing in Terra Draw (no silent loss of secondary components/rings).
-  - Dirty-state tracking, unsaved-change confirmation guards, `409` reload panel, and audit history viewer.
-  - Append-only `parcel_audit_logs` protected by database trigger `trg_parcel_audit_logs_append_only` (`BEFORE UPDATE OR DELETE`); foreign key `ON DELETE CASCADE` removed so audit history survives feature deletion.
-  - Local flag reconciliation consistent with Phase D rules.
-
-### Stage 4 (Phase F) — Versioned PMTiles Publication
-
-- **Files:** `publications.py`, `publication_service.py`, `pmtiles_service.py`, `publication_task.py`, `publicationApi.ts`, `CogMapViewer.tsx`
-- **Capabilities:**
-  - Per-part transactional advisory lock (`pg_advisory_xact_lock`) preventing concurrent publication races.
-  - Pre-publish validation: non-empty eligible dataset (`MAP_2_GT` by default; optional `allow_ai_draft`), valid EPSG:4326 geometries, zero unresolved blocking `ERROR` topology flags.
-  - Freezes eligible features into immutable `publication_snapshot_features` (strictly non-PII) with deterministic SHA-256 `source_snapshot_hash`.
-  - Generates **PMTiles v3** archives using PostGIS `ST_AsMVT` + Protomaps `pmtiles==3.8.2` (`pmtiles_max_tiles=5000` safety cap).
-  - Verifies archive magic header (`PMTiles\x03`), tile metadata, bounds, and SHA-256 using bounded file reads.
-  - Uploads to immutable versioned MinIO keys (`published/{part_id}/v{version}/{publication_id}.pmtiles`), verifies `head_object` size, and **atomically activates** (`is_current=TRUE`, superseding prior active version) only after all checks pass.
-  - Failure recovery deletes unactivated uploaded objects, marks the failed record `status='failed'`, and keeps the previous published version active.
-  - Supports **rollback** to previously published versions and **retry** of failed publications.
-  - Strictly excludes restricted fields (`owner_name`, `survey_no`, `ulpin`, `review_note`, `reviewed_by`, `editor_id`) from snapshots, tiles, and public endpoints.
-  - MapLibre registers the `pmtiles` protocol and supports switching between **Live (Martin MVT)** and **PMTiles (Published)** views with version selection.
+### 6. Versioned PMTiles Publication & Investigation Reports
+- **Modules:** `publications.py`, `publication_service.py`, `pmtiles_service.py`, `publication_task.py`, `reports.py`, `report_service.py`
+- Acquires a per-part transactional advisory lock (`pg_advisory_xact_lock`), validates eligible non-PII features, freezes them into `publication_snapshot_features` with a deterministic SHA-256 hash, builds **PMTiles v3** archives via PostGIS `ST_AsMVT` + `pmtiles==3.8.2`, validates header/bounds/checksum, uploads to immutable keys (`published/{part_id}/v{version}/{publication_id}.pmtiles`), and atomically swaps the active pointer.
+- Failure paths clean up unactivated artifacts while leaving the prior published version live; supports one-click **rollback** and **retry**.
+- Zero-dependency pure-Python exporter generates downloadable **PDF 1.4**, **CSV**, and full-part **GeoJSON** investigation reports.
 
 ---
 
-## Database Schema & Alembic Migrations
+## Database Schema & Migrations
 
-Original Docker init scripts under `backend/sql/` are preserved untouched for fresh PostgreSQL/PostGIS deployments. All schema evolution is managed non-destructively via Alembic (current head: **`20261221_0006`**):
+Docker init scripts under `backend/sql/` initialize fresh PostGIS containers. All subsequent schema changes are tracked non-destructively with **Alembic** (current head: **`20261230_0012`**):
 
-| Revision | Description |
+| Revision | Summary |
 | --- | --- |
-| `20261221_0001` | Idempotent baseline matching `init.sql`, `02_cadastral.sql`, and `03_topology_and_audit.sql` (refuses automatic `downgrade()` to protect existing data) |
-| `20261221_0002` | Stage 1 additive columns, FKs, check constraints, and indexes on `imagery_assets` and `processing_jobs` |
-| `20261221_0003` | Stage 2 `processing_runs` provenance table and `cadastral_features.processing_run_id` FK (`ON DELETE SET NULL`) |
-| `20261221_0004` | Stage 2.5 `qa_execution_runs`, extended `topology_flags` (`source`, `review_status`, `rule_code`, `flag_fingerprint`, `qa_run_id`, `is_active`, reviewer metadata, `details_json`, `updated_at`), and `uq_topology_flags_machine_fingerprint` partial unique index |
-| `20261221_0005` | Stage 3 `cadastral_features.version`, dropped `ON DELETE CASCADE` on `parcel_audit_logs`, attribute snapshot columns, append-only trigger `trg_parcel_audit_logs_append_only`, PII-stripped `mvt_cadastral_features`, and `is_active = TRUE` filtering in `mvt_topology_flags` |
-| `20261221_0006` | Phase F `publication_versions` (partial unique index `uq_publication_versions_one_current` where `is_current = TRUE`) and `publication_snapshot_features` (immutable non-PII snapshot with GIST index) |
-
-### Key Tables
-
-- `imagery_assets` — Source raster & paired DSM asset records, CRS/bounds/GSD metadata, validation & `dsm_status`, COG keys & checksums.
-- `processing_jobs` — Durable job lifecycle (`status`, `progress_percent`, `stage`, `attempt_count`, `enqueue_status`, `celery_task_id`, `result_json`).
-- `processing_runs` — Stage 2 ML inference run provenance, model path/checksum, tile checkpoints.
-- `cadastral_features` — Candidate/approved geometries (`MULTIPOLYGON`, SRID `4326`), `stage` (`MAP_1_AI` / `MAP_2_GT`), `version`, confidence, routing tier, restricted land-record attributes (excluded from public tiles).
-- `qa_execution_runs` — Stage 2.5 topology QA execution provenance and rule version.
-- `topology_flags` — Machine-generated and manual QA findings with fingerprint deduplication and preserved human-review state.
-- `parcel_audit_logs` — Append-only geometry & attribute change history surviving feature deletion.
-- `publication_versions` — Versioned PMTiles lifecycle (`processing`, `publishing`, `published`, `failed`, `superseded`), checksums, active pointer.
-- `publication_snapshot_features` — Frozen, non-PII geometries used to build each immutable PMTiles archive.
-
-### Migration Commands
-
-Always back up PostgreSQL (`pg_dump`) before running migrations in production. Run from `backend/`:
+| `20261221_0001` | Idempotent baseline matching core SQL schema (refuses destructive auto-downgrade) |
+| `20261221_0002` | Ingestion hardening columns, FKs, constraints, and indexes on `imagery_assets` & `processing_jobs` |
+| `20261221_0003` | `processing_runs` provenance table & `cadastral_features.processing_run_id` FK |
+| `20261221_0004` | `qa_execution_runs`, extended `topology_flags` review state & partial unique fingerprint index |
+| `20261221_0005` | Feature `version`, append-only `parcel_audit_logs` trigger & non-CASCADE FK, PII-free MVT functions |
+| `20261221_0006` | `publication_versions` (single-current partial unique index) & `publication_snapshot_features` |
+| `20261223_0007` | `reference_sources`, `reference_import_runs`, and `reference_features` registry |
+| `20261223_0008` | `reconciliation_runs` and `reconciliation_results` tables |
+| `20261223_0009` | `reconciliation_review_logs` & human-review audit extensions |
+| `20261223_0010` | Cadastral feature lifecycle & metadata extensions |
+| `20261223_0011` | `organizations`, `users`, `org_memberships`, `user_sessions`, `security_audit_events` & multi-tenancy |
+| `20261230_0012` | `part_reference_links` persistent spatial mapping between imagery parts & reference AOIs |
 
 ```powershell
-# Inspect current revision
-alembic current
-
-# Upgrade fresh or existing DB to head (non-destructive)
-alembic upgrade head
-
-# Preview SQL without executing
-alembic upgrade head --sql
-
-# Roll back one step (example)
-alembic downgrade 20261221_0005
+# Always back up PostgreSQL (pg_dump) before migrating production data
+cd backend
+.\venv\Scripts\python.exe -m alembic current
+.\venv\Scripts\python.exe -m alembic upgrade head
 ```
 
 ---
 
 ## API Reference
 
-All routes below are prefixed with `/api/v1` (except `/health` and `/ready`).
+All routes below are prefixed with `/api/v1` except `/health` and `/ready`.
 
-### Health
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/health` | Public | Liveness probe |
-| `GET` | `/ready` | Public | Readiness probe (verifies PostgreSQL connectivity; returns `503` if degraded) |
-
-### Uploads (`/api/v1/uploads`)
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/uploads/init` | Public* | Initialize multipart upload & DB records |
-| `POST` | `/api/v1/uploads/sign-parts` | Public* | Generate presigned S3/MinIO URLs for multipart chunks |
-| `POST` | `/api/v1/uploads/complete` | Public* | Complete upload (idempotent), verify size/checksum, enqueue COG task |
-| `POST` | `/api/v1/uploads/abort` | Public* | Abort incomplete multipart upload & clean up |
-| `POST` | `/api/v1/uploads/jobs/{job_id}/retry-enqueue` | Public* | Recover/re-enqueue a COG job after broker failure |
-| `POST` | `/api/v1/uploads/pair-dsm` | Public* | Validate & pair a compatible DSM asset to an orthomosaic |
-
-### Jobs (`/api/v1/jobs`)
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/jobs/{job_id}` | Public* | Fetch job status, counts, and scoped Martin tile URLs |
-| `GET` | `/api/v1/jobs/{job_id}/stream` | Public* | Server-Sent Events (SSE) progress stream backed by Redis Pub/Sub |
-
-> *\*Production note:* Upload and job endpoints currently lack interactive auth middleware in this development phase; place them behind authenticated API gateway/RBAC policies before public deployment.
-
-### Features (`/api/v1/features`)
-
-| Method | Path | Auth & Scope | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/features/{feature_id}` | `get_current_user` + part scope | Fetch full feature geometry, active flags, and audit history |
-| `PATCH` | `/api/v1/features/{feature_id}` | `require_editor` (`editor`/`verifier`/`admin`) + part scope | Update geometry/attributes with `expected_version` (`409` on conflict), strict validation, audit insert, and flag sync |
-| `DELETE` | `/api/v1/features/{feature_id}` | `require_editor` + part scope | Delete feature while preserving append-only audit history |
-
-### Publications (`/api/v1/publications`)
-
-| Method | Path | Auth & Scope | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/publications/public/{part_id}` | Public (non-PII) | Return active published PMTiles metadata & URL |
-| `GET` | `/api/v1/publications/public/{part_id}/versions` | Public (non-PII) | List published non-PII archive versions |
-| `POST` | `/api/v1/publications/{part_id}` | `require_publisher` (`verifier`/`admin`) + part scope | Snapshot, validate, and enqueue async PMTiles publication |
-| `GET` | `/api/v1/publications/{part_id}` | `get_current_user` + part scope | List full lifecycle publication records (including failed/processing) |
-| `POST` | `/api/v1/publications/{part_id}/rollback` | `require_publisher` + part scope | Atomically roll back active pointer to an earlier valid version |
-| `POST` | `/api/v1/publications/jobs/{publication_id}/retry` | `require_publisher` + part scope | Retry a failed publication job |
+| Group | Prefix | Key Endpoints |
+| --- | --- | --- |
+| **Health** | `/` | `GET /health`, `GET /ready` |
+| **Auth** | `/api/v1/auth` | `GET /providers`, `POST /register`, `POST /login`, `POST /logout`, `GET / PATCH /me`, `POST /switch-organization`, `POST /verify-email`, `POST /resend-verification`, `POST /forgot-password`, `POST /reset-password`, `POST /change-password`, `GET /sessions`, `DELETE /sessions/{session_id}`, `GET /security-events` |
+| **Admin** | `/api/v1/admin` | `GET / POST /organizations`, `GET /users`, `POST /organizations/{org_id}/members`, `PATCH /organizations/{org_id}/members/{target_user_id}/role`, `PATCH /users/{target_user_id}/status`, `POST /users/{target_user_id}/revoke-sessions`, `GET /security-events` |
+| **Uploads** | `/api/v1/uploads` | `POST /init`, `POST /sign-parts`, `POST /complete`, `POST /abort`, `POST /jobs/{job_id}/retry-enqueue`, `POST /pair-dsm`, `POST /jobs/{job_id}/run-ai` |
+| **Jobs** | `/api/v1/jobs` | `GET /`, `GET /{job_id}`, `GET /{job_id}/stream` (Redis SSE) |
+| **Features** | `/api/v1/features` | `POST /`, `POST /parts/{part_id}/validate-topology`, `GET /search`, `GET /{feature_id}/context`, `GET / PATCH / DELETE /{feature_id}` |
+| **Publications** | `/api/v1/publications` | `GET /public/{part_id}`, `GET /public/{part_id}/versions`, `POST / GET /{part_id}`, `POST /{part_id}/rollback`, `POST /jobs/{publication_id}/retry` |
+| **References** | `/api/v1/references` | `POST / GET /sources`, `GET /sources/{source_id}`, `POST /sources/{source_id}/import`, `GET /imports/{run_id}`, `GET /features`, `GET /lineage-summary` |
+| **Reconciliation** | `/api/v1/reconciliation` | `GET /parts/{part_id}/context`, `POST / GET /runs`, `GET /runs/{run_id}`, `POST /runs/{run_id}/retry`, `GET /runs/{run_id}/results`, `GET /runs/{run_id}/summary`, `GET /results/{result_id}`, `GET /results/{result_id}/lineage`, `GET /results/{result_id}/map-comparison`, `POST /results/{result_id}/review`, `GET /results/{result_id}/review-history`, `GET /review/summary`, `GET /review/queue` |
+| **Reports** | `/api/v1/reports` | `GET /parts/{part_id}/pdf`, `GET /parts/{part_id}/csv`, `GET /parts/{part_id}/geojson` |
+| **Explore** | `/api/v1/explore` | `GET /pmtiles`, `GET /pmtiles/{archive_key}`, `GET /admin/states`, `GET /admin/districts`, `GET /admin/subdistricts`, `GET /admin/villages`, `GET /published-parts` |
+| **Tiles Proxy** | `/api/v1/tiles` | `GET /cog/{asset_id}/{z}/{x}/{y}`, `GET /cog/{asset_id}/statistics`, `GET /mvt/{layer}/{z}/{x}/{y}` |
 
 ---
 
 ## Docker Services & Ports
 
-Defined in [`docker-compose.yml`](docker-compose.yml):
+Defined in [docker-compose.yml](docker-compose.yml):
 
-| Service | Container | Image / Build | Host Port | Queue / Notes |
+| Service | Container | Image / Build | Host Port | Purpose |
 | --- | --- | --- | --- | --- |
 | `postgres` | `drone-acharya-postgres` | `postgis/postgis:16-3.4` | `5433` → `5432` | PostGIS `3.4.3`, healthchecked, volume `postgres_data` |
-| `redis` | `drone-acharya-redis` | `redis:7-alpine` | `6379` → `6379` | Celery broker (DB `0`), results (DB `1`), SSE Pub/Sub |
-| `minio` | `drone-acharya-minio` | `pgsty/minio:latest` | `9000` (API), `9001` (Console) | S3-compatible object storage, volume `minio_data` |
+| `redis` | `drone-acharya-redis` | `redis:7-alpine` | `6379` → `6379` | Celery broker (DB `0`), results (DB `1`), SSE & rate limits |
+| `minio` | `drone-acharya-minio` | `pgsty/minio:latest` | `9000` / `9001` | S3 API & console, volume `minio_data` |
 | `minio-init` | `drone-acharya-minio-init` | `pgsty/mc:latest` | — | Creates `drone-raw`, `drone-cog` (`download`), `drone-published` (`download`) |
-| `titiler` | `drone-acharya-titiler` | `ghcr.io/developmentseed/titiler:0.18.5` | `8080` → `8000` | Dynamic COG raster tile server |
-| `martin` | `drone-acharya-martin` | `ghcr.io/maplibre/martin:v0.15.0` | `3001` → `3000` | **Pinned for PostGIS 3.4.3 compatibility**; mounts [`martin.yaml`](martin.yaml) (SQL MVT functions only, raw tables blocked); IPv4 healthcheck |
-| `worker` | `drone-acharya-worker` | `backend/Dockerfile.worker` | — | Celery `cpu_geo` (`--concurrency=1`): COG, Topology QA, PMTiles (`pmtiles==3.8.2`) |
-| `ml-worker` | `drone-acharya-ml-worker` | `backend/Dockerfile.worker` | — | Celery `ml_onnx` (`-P solo --concurrency=1`): ONNX Runtime CPU inference (`./models` mounted `:ro`) |
+| `titiler` | `drone-acharya-titiler` | `ghcr.io/developmentseed/titiler:0.18.5` | `8080` → `8000` | Dynamic COG raster tile & statistics server |
+| `martin` | `drone-acharya-martin` | `ghcr.io/maplibre/martin:v0.15.0` | `3001` → `3000` | Pinned for PostGIS `3.4.3`; mounts [martin.yaml](martin.yaml) (SQL MVT functions only) |
+| `worker` | `drone-acharya-worker` | `backend/Dockerfile.worker` | — | Celery `cpu_geo` queue (`--concurrency=1`) |
+| `ml-worker` | `drone-acharya-ml-worker` | `backend/Dockerfile.worker` | — | Celery `ml_onnx` queue (`-P solo --concurrency=1`, `./models` mounted `:ro`) |
 
-> **Why Martin is pinned to `v0.15.0`:** Martin 2.x requires PostGIS `3.5.0+` and crash-loops against `postgis/postgis:16-3.4`. Martin `v0.15.0` supports PostGIS `3.4.3` natively and preserves the `/{function}/{z}/{x}/{y}?part_id=...` URL contract. Mounting [`martin.yaml`](martin.yaml) prevents auto-publishing raw tables (such as `cadastral_features` and `parcel_audit_logs`), closing a potential PII leak.
+> **Why Martin is pinned to `v0.15.0`:** Martin 2.x requires PostGIS `3.5.0+` and crash-loops against `postgis/postgis:16-3.4`. `v0.15.0` supports PostGIS `3.4.3` natively and mounts [martin.yaml](martin.yaml) with `auto_publish.tables: false` so raw database tables (and PII columns) are never exposed as vector tiles.
 
 ---
 
-## Environment Variables
+## Environment Configuration
 
-Copy [`.env.example`](.env.example) → `.env` and [`frontend/.env.local.example`](frontend/.env.local.example) → `frontend/.env.local`. Never commit populated env files or secrets.
+Copy [.env.example](.env.example) → `.env` and [frontend/.env.local.example](frontend/.env.local.example) → `frontend/.env.local`. Never commit populated secret files.
 
-### Backend & Infrastructure (`.env`)
+### Backend Key Variables (from `backend/app/core/config.py`)
 
-| Variable | Default / Example | Description |
+| Group | Variables | Notes |
 | --- | --- | --- |
-| `APP_ENV` / `LOG_LEVEL` | `development` / `INFO` | Runtime environment & log level |
-| `API_V1_PREFIX` | `/api/v1` | FastAPI router prefix |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed CORS origins (comma-separated) |
-| `AUTH_SECRET_KEY` | *(required, unset by default)* | Secret key for HS256 JWT verification; privileged endpoints return `503` if unset |
-| `AUTH_TOKEN_TTL_SECONDS` | `3600` | Token TTL helper default |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_PORT` | `postgres` / *(set strong secret)* / `drone_acharya` / `5433` | PostgreSQL container & port mapping (avoids native Windows Postgres on `5432`) |
-| `DATABASE_URL` | `postgresql+psycopg://...@localhost:5433/drone_acharya` | SQLAlchemy / Alembic DSN |
-| `REDIS_URL` / `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` | `redis://localhost:6379/0` / `/0` / `/1` | Redis & Celery URLs |
-| `S3_ENDPOINT_URL` / `S3_PUBLIC_ENDPOINT_URL` | `http://localhost:9000` | Internal vs browser-accessible S3/MinIO endpoints |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_REGION` | *(set strong creds)* / `us-east-1` | MinIO / S3 credentials & region |
-| `S3_BUCKET_RAW` / `S3_BUCKET_COG` / `S3_BUCKET_PUBLISHED` | `drone-raw` / `drone-cog` / `drone-published` | Storage buckets |
-| `S3_PRESIGN_EXPIRY_SECONDS` | `3600` | Presigned URL expiry |
-| `MULTIPART_PART_SIZE_BYTES` / `MAX_UPLOAD_SIZE_BYTES` | `16777216` / `10737418240` | 16 MiB part size, 10 GiB max upload |
-| `TITILER_PUBLIC_URL` / `MARTIN_PUBLIC_URL` | `http://localhost:8080` / `http://localhost:3001` | Public tile URLs emitted by API |
-| `PMTILES_MIN_ZOOM` / `PMTILES_MAX_ZOOM` / `PMTILES_MAX_TILES` | `12` / `20` / `5000` | PMTiles packaging bounds & tile safety cap |
-| `ONNX_MODEL_PATH` / `ONNX_MODEL_FALLBACK_PATH` | `/app/models/alphacadastral_fp32.onnx` / `..._fp16.onnx` | Primary & fallback ONNX models |
-| `ONNX_EXPECTED_SHA256` | *(optional)* | Optional SHA-256 verification of loaded ONNX model |
-| `AI_TILE_SIZE` / `AI_TILE_STRIDE` / `AI_MAX_STITCH_PIXELS` | `512` / `384` / `36000000` | Windowed inference geometry & memory guard |
-| `AI_RGB_NORMALIZATION` / `AI_DSM_NORMALIZATION` / `AI_MAX_TILE_RETRIES` | `unit_scale` / `global_minmax` / `2` | Normalization mode & tile retry cap |
-| `WORKER_TMP_DIR` / `MAX_DSM_RESOLUTION_RATIO` / `MAX_RASTER_DIMENSION` | `/tmp/drone_work` / `2.0` / `200000` | Worker scratch & Stage 1 limits |
+| **App & CORS** | `APP_ENV`, `API_V1_PREFIX`, `LOG_LEVEL`, `CORS_ORIGINS`, `PUBLIC_APP_URL` | Defaults to `http://localhost:3000` |
+| **Auth & Cookies** | `AUTH_SECRET_KEY`, `SESSION_COOKIE_NAME`, `CSRF_COOKIE_NAME`, `SESSION_TTL_SECONDS`, `SESSION_REMEMBER_TTL_SECONDS`, `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_SAMESITE`, `AUTH_MAX_FAILED_LOGINS`, `AUTH_LOCKOUT_SECONDS`, `AUTH_ALLOW_SELF_REGISTRATION`, `AUTH_REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN` | Set a strong `AUTH_SECRET_KEY` (32+ random bytes); access frontend and backend on matching host (`localhost`) for cookies |
+| **Rate Limit & Mail** | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_LOGIN_PER_MINUTE`, `RATE_LIMIT_REGISTER_PER_MINUTE`, `RATE_LIMIT_RESET_PER_MINUTE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `DEV_EXPOSE_ACTION_TOKENS` | Redis-backed limits with local fallback; keep `DEV_EXPOSE_ACTION_TOKENS=false` outside local dev |
+| **OIDC / SSO** | `OIDC_ENABLED`, `OIDC_PROVIDER_NAME`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | Optional SSO hook (disabled until configured) |
+| **Database & Queue** | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` | Host port `5433` avoids conflict with local Postgres on `5432` |
+| **Storage & Tiles** | `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_BUCKET_RAW`, `S3_BUCKET_COG`, `S3_BUCKET_PUBLISHED`, `TITILER_PUBLIC_URL`, `TITILER_INTERNAL_URL`, `MARTIN_PUBLIC_URL`, `MARTIN_INTERNAL_URL` | Internal URLs power the authenticated `/api/v1/tiles` proxy |
+| **ML & Processing** | `ONNX_MODEL_PATH`, `ONNX_MODEL_FALLBACK_PATH`, `ONNX_EXPECTED_SHA256`, `AI_TILE_SIZE`, `AI_TILE_STRIDE`, `AI_MAX_STITCH_PIXELS`, `AI_RGB_NORMALIZATION`, `AI_DSM_NORMALIZATION`, `AI_MAX_TILE_RETRIES`, `MAX_DSM_RESOLUTION_RATIO`, `MAX_RASTER_DIMENSION`, `WORKER_TMP_DIR` | Optional `AI_MIN_{PARCEL,BUILDING,ROAD}_AREA_SQM` overrides |
+| **Reference & Recon** | `REFERENCE_DATA_DIR`, `REFERENCE_MAX_GEOJSON_BYTES`, `REFERENCE_MAX_FEATURES_PER_RUN`, `REFERENCE_MAX_TILES_PER_RUN`, `REFERENCE_TILE_CLIP_TOLERANCE`, `RECONCILE_ALGORITHM_VERSION`, `RECONCILE_MAX_PAIRS_PER_CATEGORY` | Bounded-memory safety limits |
+| **PMTiles** | `PMTILES_MIN_ZOOM`, `PMTILES_MAX_ZOOM`, `PMTILES_MAX_TILES` | Default zooms `12`–`20`, cap `5000` tiles |
 
 ### Frontend (`frontend/.env.local`)
 
-| Variable | Example |
-| --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000/api/v1` |
-| `NEXT_PUBLIC_TITILER_URL` | `http://localhost:8080` |
-| `NEXT_PUBLIC_MARTIN_URL` | `http://localhost:3001` |
+```env
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
+NEXT_PUBLIC_TITILER_URL=http://localhost:8080
+NEXT_PUBLIC_MARTIN_URL=http://localhost:3001
+```
 
 ---
 
 ## Local Development Setup
 
-Designed to run comfortably on a **Windows 11 laptop with 16 GB RAM and no dedicated GPU**.
-
-### 1. Prerequisites
-
+### Prerequisites
 - Docker Desktop
-- Python 3.11+ (tested with Python 3.13 locally, 3.11 in worker containers)
-- Node.js 18+/20+ & npm
-- Local ONNX weights placed in `models/` (`alphacadastral_fp32.onnx`)
+- Python `3.11+`
+- Node.js `18+` / `20+` & npm
+- Optional ONNX model weights placed in `models/alphacadastral_fp32.onnx`
 
-### 2. Configure Environment
+### 1. Configure & Start Infrastructure
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item frontend\.env.local.example frontend\.env.local
-# Edit .env and set a strong AUTH_SECRET_KEY (and production credentials if deploying)
-```
+# Edit .env to set AUTH_SECRET_KEY and credentials
 
-### 3. Start Infrastructure & Workers
-
-```powershell
 docker compose up -d postgres redis minio minio-init titiler martin worker ml-worker
 docker compose ps
 ```
 
-### 4. Run Database Migrations
+### 2. Migrate Database & Bootstrap Admin User
 
 ```powershell
 cd backend
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe -m alembic upgrade head
-.\venv\Scripts\python.exe -m alembic current
+.\venv\Scripts\python.exe scripts\bootstrap_admin.py
 ```
 
-Expected revision: `20261221_0006 (head)`.
-
-### 5. Run the FastAPI Backend
+### 3. Run FastAPI Backend
 
 ```powershell
 cd backend
-.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify health: `http://localhost:8000/health` and `http://localhost:8000/ready`.
+Health checks: `http://localhost:8000/health` and `http://localhost:8000/ready`.
 
-### 6. Run the Next.js Frontend
+### 4. Run Next.js Frontend
 
 ```powershell
 cd frontend
@@ -531,95 +489,82 @@ npm install
 npm run dev
 ```
 
-*(On Windows PowerShell where `npm.ps1` execution policy blocks scripts, use `cmd /c "npm run dev"`, `cmd /c "npm run typecheck"`, `cmd /c "npm run build"`.)*
-
-### 7. Generate a Local Dev JWT (for privileged Feature/Publication APIs)
-
-```powershell
-cd backend
-.\venv\Scripts\python.exe -c "from app.core.security import create_access_token; print(create_access_token(user_id='dev_verifier', role='verifier', allowed_part_ids=['<part_id>'], secret_key='<YOUR_AUTH_SECRET_KEY>'))"
-```
+Open **`http://localhost:3000`** *(use `localhost`, not `127.0.0.1`, to stay same-site with `http://localhost:8000` cookies).*  
+*(If PowerShell execution policy blocks `npm.ps1` / `npx.ps1`, wrap commands with `cmd /c "..."`.)*
 
 ---
 
 ## Security, Privacy & RBAC
 
-- **Authentication:** Standard-library HMAC-SHA256 JWT (`app/core/security.py`). Fails closed (`503`) if `AUTH_SECRET_KEY` is unset. Never accepts client-supplied editor or creator identities.
-- **Role-Based Access Control:**
-  - `viewer` — Read scoped features & publication records.
-  - `editor` — `viewer` + edit/delete features within `allowed_part_ids`.
-  - `verifier` — `editor` + publish, rollback, and retry PMTiles publications within `allowed_part_ids`.
-  - `admin` — Unrestricted wildcard part scope (`allowed_part_ids=None`).
-- **PII Protection:**
-  - Public Martin endpoints expose **only** `mvt_cadastral_features` and `mvt_topology_flags` via [`martin.yaml`](martin.yaml) (`auto_publish.tables: false`). Raw table endpoints (e.g., `/cadastral_features/{z}/{x}/{y}`) return `404`.
-  - `mvt_cadastral_features` and PMTiles snapshots strip `owner_name`, `survey_no`, `ulpin`, `review_note`, `reviewed_by`, and `editor_id`.
-  - Public publication metadata endpoints return zero creator/owner fields.
-- **Audit Integrity:** `parcel_audit_logs` is enforced append-only by PostgreSQL trigger `trg_parcel_audit_logs_append_only` (`BEFORE UPDATE OR DELETE`) and survives ordinary feature deletion.
-- **Unresolved deployment dependency:** Interactive login / SSO identity provider UI is not yet built; tokens must currently be issued by an external auth service or CLI helper.
+- **Sessions & CSRF:** Server-managed `HttpOnly` cookie sessions stored in PostgreSQL as SHA-256 token hashes (`dac_session`) paired with CSRF validation (`dac_csrf` / `X-CSRF-Token`), Redis rate limiting, and failed-login lockout. HS256 Bearer JWT remains supported for API automation.
+- **Role-Based Access Control (4 Roles + Org Isolation):**
+
+| Role | Scope & Permissions |
+| --- | --- |
+| `viewer` | Read-only access to workspace features, publications, references, and reconciliation views. |
+| `gis_analyst` | `viewer` + create/edit/delete features and draft geometries inside assigned organizations/parts. |
+| `project_manager` | `gis_analyst` + upload imagery, trigger processing/reconciliation, record final review decisions, and publish/rollback PMTiles. |
+| `admin` | Full access including organization management, member roles, user lifecycle, session revocation, and security audit logs. |
+
+- **PII & Tile Hygiene:** Martin (`auto_publish.tables: false`), `mvt_cadastral_features`, PMTiles snapshots, and public publication endpoints strictly exclude `owner_name`, `survey_no`, `ulpin`, `review_note`, `reviewed_by`, and editor identifiers.
+- **Immutable Audit Trail:** `parcel_audit_logs` is protected by PostgreSQL trigger `trg_parcel_audit_logs_append_only` (`BEFORE UPDATE OR DELETE`) and survives feature deletion.
+- **Proxy Decompression Safety:** `/api/v1/tiles/mvt/{layer}/{z}/{x}/{y}` strips upstream `Content-Encoding` headers after `httpx` decompression to prevent browser decoding failures.
 
 ---
 
 ## Testing & Verification
 
-### Backend Automated Tests
-
-Run from `backend/` (uses `pytest.ini` with `pythonpath = .`):
+### Backend
 
 ```powershell
-# Full backend unit & regression suite
+cd backend
 .\venv\Scripts\python.exe -m pytest -q
-
-# Focused PMTiles & publication tests
-.\venv\Scripts\python.exe -m pytest tests\test_pmtiles_and_publications.py -q
-
-# Python syntax compilation check
 .\venv\Scripts\python.exe -m compileall app tests
 ```
 
-Last recorded full backend run (prior to Martin ops fix): **`57 passed, 0 failed`**.  
-Last recorded `test_pmtiles_and_publications.py` regression run: **`3 passed, 0 failed`**.
-
-### Frontend Checks
+### Frontend
 
 ```powershell
 cd frontend
-cmd /c "npm run typecheck"
-cmd /c "npm run build"
+cmd /c "npx tsc --noEmit && npm run lint && npm run test && npm run build"
 ```
 
-Last recorded frontend checks: `tsc --noEmit` exit `0`, `next build` exit `0`.
-
-### Tile Server Verification
+### Tile Server Checks
 
 ```powershell
-# Martin health & restricted catalog (must list ONLY mvt_cadastral_features and mvt_topology_flags)
 curl.exe http://localhost:3001/health
 curl.exe http://localhost:3001/catalog
-
-# Verify raw table endpoint is blocked (must return 404)
+# Must return 404 (raw tables blocked by martin.yaml):
 curl.exe -s -o NUL -w "%{http_code}\n" http://localhost:3001/cadastral_features/0/0/0
 ```
 
----
+### Latest Verified Results
 
-## Known Limitations & Production Readiness Checklist
-
-1. **No interactive login / SSO UI:** HS256 JWT enforcement is live on editing and publication APIs, but an identity provider / login flow must be integrated before production rollout.
-2. **Upload & job endpoints lack auth middleware:** `/api/v1/uploads/*` and `/api/v1/jobs/*` should be gated behind RBAC / gateway auth in production.
-3. **ONNX FP16 model broken on `onnxruntime 1.32.0`:** `alphacadastral_fp16.onnx` fails with a `Cast_2 float16/float` type mismatch; `alphacadastral_fp32.onnx` is configured as the default CPU model. Training-time normalization constants are not embedded in the repo or ONNX metadata.
-4. **Martin `v0.15.0` pinned for PostGIS `3.4.3`:** Upgrading to Martin 2.x requires upgrading PostgreSQL/PostGIS to `3.5+` and validating route compatibility. Startup warnings about unindexed geometry columns on `parcel_audit_logs` and `tiger.*` are harmless because `auto_publish.tables: false` blocks serving them.
-5. **PMTiles tile safety cap (`5000` tiles):** PostGIS `ST_AsMVT` + Python `pmtiles==3.8.2` handles village-part archives cleanly. District/state-scale archives should adopt `tippecanoe` or partitioned generation.
-6. **Celery worker user:** Worker containers currently run as `root` (standard Celery `SecurityWarning`). Switch to a non-root UID before production deployment.
-7. **Automated browser E2E pending:** End-to-end Playwright/browser verification of the Next.js UI (Live MVT layers, Terra Draw MultiPolygon editing, conflict recovery, Live ↔ PMTiles switching) has not yet been automated.
-8. **Backups, secrets & TLS:** Replace default MinIO/Postgres credentials, terminate TLS via reverse proxy, restrict `drone-raw` and DB ports to private networks, and schedule automated `pg_dump` + object-storage backups before production go-live.
-9. **Martin & TiTiler public exposure:** For production, front public tile endpoints with CDN caching, rate limiting, and proper `S3_PUBLIC_ENDPOINT_URL` / reverse-proxy headers.
+| Suite | Result |
+| --- | --- |
+| **Backend (`pytest`)** | `92 / 92 passed` |
+| **RBAC Access Matrix (Live API)** | `65 / 65` cells verified (`viewer`, `gis_analyst`, `project_manager`, `admin`, unauthenticated) |
+| **Frontend TypeScript (`tsc --noEmit`)** | `0` errors |
+| **Frontend Lint (`next lint`)** | `0` warnings / `0` errors |
+| **Frontend Unit Tests (`vitest`)** | `8 / 8` files, `21 / 21` tests passed |
+| **Production Build (`next build`)** | `17 / 17` routes compiled cleanly |
+| **Live Chrome Studio & Responsive Audit** | `0` console errors, `0` page errors, `0` failed HTTP responses, `0` horizontal overflow across `1920×1080`, `1440×900` (Light/Dark, Full, collapsed Layers), `1366×768`, and `390×844` |
 
 ---
 
-## Planned Next Phases
+## Operational Notes & Known Limitations
 
-- **Phase G — India-Wide Administrative Map:** Authoritative LGD-coded hierarchy (`India → State → District → City/Town → Village → Village Part`), indexed administrative queries, zoom-dependent layers, PMTiles discovery, publication status indicators, and clear missing-data states (never implying unpublished villages have verified cadastral data).
-- **Future Intelligence Modules (not started):**
-  1. AI physical-feature extraction expansion.
-  2. Official survey & land-record reconciliation.
-  3. Suspected encroachment intelligence (human-reviewed review findings only).
+- **ONNX FP16 vs. FP32:** `alphacadastral_fp16.onnx` fails on CPU `onnxruntime` due to a `Cast_2 float16/float` type mismatch; `alphacadastral_fp32.onnx` is pinned as the default CPU model. Training-time RGB/DSM normalization constants are not embedded in ONNX metadata and remain unverified baseline settings until model retraining/calibration is completed.
+- **Reconciliation Road Matching:** Reference-to-reference and polygon-to-polygon matching are supported; AI road polygon-to-centreline matching is not yet implemented.
+- **Pilot Cadastral Coverage Gap:** Included `MPBhulekh_MP_Plot_Cadastrals.pmtiles` sample polygons lie ~`7.9 km` east of the pilot Huzur UAV orthophoto and are correctly excluded from spatial overlap runs.
+- **PMTiles Scale Cap:** In-process `ST_AsMVT` + `pmtiles==3.8.2` defaults to a `5,000`-tile cap suited for village-part archives; district/state-scale generation should use `tippecanoe` or partitioned jobs.
+- **Production Hardening Reminders:** Run Celery workers as a non-root UID, configure SMTP + `AUTH_REQUIRE_EMAIL_VERIFICATION_FOR_LOGIN=true`, rotate default MinIO/Postgres credentials, terminate TLS behind a reverse proxy, restrict DB and `drone-raw` access to private networks, and schedule automated `pg_dump` + object-storage backups.
+- **Upstream Martin Warnings:** Startup warnings about unindexed geometry columns on `parcel_audit_logs` / `tiger.*` are benign because `auto_publish.tables: false` blocks serving raw tables.
+
+---
+
+## Data Attribution & Documentation
+
+- **UAVPal Sample Subset:** Subject to the **CC-BY-NC-SA-4.0** license (non-commercial, attribution, share-alike). Keep original downloaded files and hashes isolated from production uploads.
+- **Basemaps:** Street basemap overlays use OpenStreetMap tiles (`© OpenStreetMap contributors`).
+- **Additional Repository Reports:** See [`docs/`](docs/), [`reports/data_audit/`](reports/data_audit/), [`backend/MIGRATIONS.md`](backend/MIGRATIONS.md), and [`test-results/`](test-results/) for detailed audit notes, migration guides, and verification logs.
