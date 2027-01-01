@@ -1,0 +1,168 @@
+# ==============================================================================
+# DRONE-A-CHARYA — .gitignore
+# Stack: Python / FastAPI / Celery / Alembic, Next.js / TypeScript, Docker,
+#        ONNX models, PostGIS / Rasterio / GDAL / PMTiles
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Environment files & secrets
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.env.local
+!.env.local.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ------------------------------------------------------------------------------
+# ML model weights (large binaries — do not commit; e.g. alphacadastral_*.onnx)
+# ------------------------------------------------------------------------------
+models/*.onnx
+models/*.onnx.data
+models/*.pt
+models/*.pth
+models/*.ckpt
+models/*.safetensors
+models/*.bin
+!models/.gitkeep
+!models/README.md
+
+# ------------------------------------------------------------------------------
+# Geospatial rasters, tiles, sidecars & local data artifacts
+# (SQL init scripts under backend/sql/ remain tracked)
+# ------------------------------------------------------------------------------
+*.tif
+*.tiff
+*.tif.aux.xml
+*.tiff.aux.xml
+*.ovr
+*.vrt
+*.tfw
+*.tfwx
+*.pmtiles
+*.mbtiles
+*.gpkg
+*.gpkg-shm
+*.gpkg-wal
+*.dump
+*.sql.gz
+*.bak
+*.mp4
+*.webm
+
+# ------------------------------------------------------------------------------
+# Local worker / temp scratch directories
+# ------------------------------------------------------------------------------
+drone_work/
+tmp/
+temp/
+uploads/
+data/
+*.tmp
+
+# ------------------------------------------------------------------------------
+# Backend — Python, virtual environments, testing & Celery
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments (explicitly avoid broad lib/, bin/, include/ rules
+# that would accidentally ignore frontend/src/lib/)
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.python-version
+
+# Packaging / distribution
+*.egg-info/
+*.egg
+.eggs/
+dist/
+build/
+wheels/
+share/python-wheels/
+pip-log.txt
+pip-delete-this-directory.txt
+.installed.cfg
+
+# Testing / linting / type-checking caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+nosetests.xml
+*.cover
+*.py,cover
+.cache/
+.dmypy.json
+dmypy.json
+
+# Celery runtime state
+celerybeat-schedule*
+celerybeat.pid
+
+# Local SQLite (if ever used ad hoc)
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+# ------------------------------------------------------------------------------
+# Frontend — Next.js, Node.js & TypeScript (matches root and frontend/)
+# ------------------------------------------------------------------------------
+node_modules/
+.next/
+out/
+coverage/
+.vercel/
+.turbo/
+.pnp.*
+*.tsbuildinfo
+next-env.d.ts
+
+# Package manager debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ------------------------------------------------------------------------------
+# Docker local overrides
+# ------------------------------------------------------------------------------
+docker-compose.override.yml
+docker-compose.local.yml
+
+# ------------------------------------------------------------------------------
+# Logs, OS & IDE files
+# ------------------------------------------------------------------------------
+*.log
+logs/
+
+# macOS / Windows / Linux
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project

@@ -1,0 +1,23 @@
+# Keep worker Docker build contexts lean and secret-free
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+*.tmp
+*.bak
+*.dump
+*.sql.gz
+.env
+.env.*
+!.env.example
+tests/
+scripts/
+*.md
